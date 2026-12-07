@@ -20,7 +20,7 @@ def test_frontend_covers_v5_active_config():
         "enabled", "semantic_router_enabled", "semantic_router_confidence",
         "state_layer_max_tokens", "proactive_max_per_day",
         "counseling_enabled", "health_enabled", "growth_engine_enabled",
-        "mingbu_api_url",
+        "mingbu_mcp_server", "mingbu_mcp_timeout",
     ):
         assert f'data-key="{key}"' in html, f"面板缺少活动配置 {key}"
 

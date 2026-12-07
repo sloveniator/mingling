@@ -55,8 +55,7 @@ def _run_hotpath(**cfg_override):
     """按给定配置走完整生命周期：装配 → 私聊/群聊热路径 → 卸载。异常直接冒泡。
 
     卸载一并纳入，是因为 ``core.shutdown()`` 要逐个停引擎，属于同一类
-    「可选引擎缺失」风险；顺带释放 HTTP 连接池，避免测试留下未关闭的
-    aiohttp session。
+    「可选引擎缺失」风险；验证关闭流程不会遗留未释放的客户端状态。
     """
     from tests.test_admin_api import build_star
 

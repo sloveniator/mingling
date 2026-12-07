@@ -102,7 +102,7 @@ async function loadOverview() {
     ["每日主动", cfg.proactive_max_per_day],
     ["免打扰", `${cfg.proactive_quiet_start_hour ?? "–"}–${cfg.proactive_quiet_end_hour ?? "–"} 点`],
     ["记忆上限", cfg.relation_memory_max_items],
-    ["命理服务", cfg.mingbu_api_url || "未配置"],
+    ["命理 MCP", cfg.mingbu_mcp_server || "命理"],
   ];
   $("configChips").innerHTML = chips.map(([k, v]) => `<span class="chip">${esc(k)}<b>${esc(v)}</b></span>`).join("");
 }

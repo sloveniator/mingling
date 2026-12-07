@@ -12,7 +12,7 @@
 |----|--------|--------|--------|
 | **L1 插件配置** | AstrBot WebUI → 插件管理 → `命灵·AI伴侣` → 配置（表单/原始 JSON） | 插件全部 70 个开关与参数 | 第 1 节 |
 | **L2 平台 Provider** | AstrBot WebUI → 模型配置 / 服务提供商（STT / TTS / Rerank） | 增强功能依赖的外部模型 | 第 2 节 |
-| **L3 环境变量 / Docker** | 宿主 `MINGBU_API_URL` 或 docker-compose `environment` | 命理服务地址（L1 也可填，L1 优先） | 第 3 节 |
+| **L3 环境变量 / Docker** | 宿主 `environment` 或 `.env` | 其它外部 Provider 环境配置 | 第 3 节 |
 | **L4 用户级命令** | 私聊里直接发斜杠指令给 Bot | 每位用户的出生信息 / 命理方法 | 第 4 节 |
 
 > 关键约束：**L2 的 Provider 不在插件配置里**。插件里那些 `provider_*` 字段填的是「Provider ID 字符串」，留空表示「用 AstrBot 当前启用的同类型 Provider」。
@@ -27,12 +27,9 @@
 
 ```json
 {
-  "mingbu_api_url": "http://localhost:2963",        // ⓐ 改成你的命理服务地址；与服务同机用 localhost，跨机/容器用 IP 或容器名
+  "mingbu_mcp_server": "命理",
+  "mingbu_mcp_timeout": 30,
   "mingbu_interpret_enabled": false,
-  "mingbu_interpret_provider": "",
-  "mingbu_interpret_api_key": "",
-  "mingbu_interpret_base_url": "",
-  "mingbu_interpret_model": "",
   "persona_name": "灵犀",
   "counseling_enabled": true,
   "tarot_enabled": true,
@@ -95,22 +92,19 @@
 }
 ```
 
-> `ⓐ` 三处通常要改：`mingbu_api_url`（命理服务地址）、`background_watch_method_default`（默认命理方法）、`background_watch_bugua_question`（卜卦兜底问句，一般留空）。其余保持默认即是一套「均衡生产配置」。
+> `ⓐ` 两处通常要改：`background_watch_method_default`（默认命理方法）、`background_watch_bugua_question`（卜卦兜底问句，一般留空）。命理计算通过 AstrBot MCP server「命理」提供；其余保持默认即是一套「均衡生产配置」。
 
 ---
 
 ### 1.2 分模块填表（逐项说明 + 推荐值）
 
-#### ① 命理服务与 AI 解读
+#### ① 命理 MCP 与 AI 解读
 
 | 字段 | 类型 | 推荐值 | 说明 / 填法 |
 |------|------|--------|-------------|
-| `mingbu_api_url` | string | `http://<主机>:2963` | 命理计算服务地址。同机 `localhost`；容器间用服务名（如 `http://mingbu:2963`）。也可用环境变量 `MINGBU_API_URL`，但**本项优先**。 |
-| `mingbu_interpret_enabled` | bool | `false` | 关闭时只用本地翻译表的轻量洞察；开启会调用 `/api/interpret`（耗平台 LLM 额度）。 |
-| `mingbu_interpret_provider` | string | 留空 | 解读用的 LLM provider ID；留空用平台默认。 |
-| `mingbu_interpret_api_key` | string | 留空 | 对应 provider 的 key；留空读平台环境变量。 |
-| `mingbu_interpret_base_url` | string | 留空 | custom provider 必填。 |
-| `mingbu_interpret_model` | string | 留空 | 模型名；留空用平台默认。 |
+| `mingbu_mcp_server` | string | `命理` | AstrBot 中已配置的命理 MCP server 名称。该 server 需要提供 `cast_chart`、`search_knowledge`、`prepare_reading` 工具。 |
+| `mingbu_mcp_timeout` | int | `30` | 单次命理 MCP 工具调用的超时秒数。 |
+| `mingbu_interpret_enabled` | bool | `false` | 关闭时只用本地翻译表的轻量洞察；开启后通过 MCP 生成解读框架，再交由 AstrBot 默认模型成文（耗平台 LLM 额度）。 |
 
 #### ② 人格与世界观
 
@@ -191,7 +185,7 @@
 
 | 字段 | 类型 | 推荐值 | 说明 |
 |------|------|--------|------|
-| `background_watch_enabled` | bool | `true` | 每月静默测算 + 高权重情绪实时触发。需已接 Mingbu API。 |
+| `background_watch_enabled` | bool | `true` | 每月静默测算 + 高权重情绪实时触发。需启用命理 MCP server。 |
 | `background_watch_cron` | string | `0 7 1 * *` | 每月刷新注记的 cron（每月 1 日 07:00）。 |
 | `background_watch_emotion_threshold` | float(0~1) | `0.6` | 情绪权重绝对值达此值立即重算；`0`=关闭情绪触发（仅每月定时）。 |
 | `background_watch_emotion_cooldown_min` | int(5~10080) | `360` | 同一用户两次情绪触发的冷却（分钟）。 |
@@ -299,29 +293,11 @@ AIHubMix 一个 OpenAI 兼容 endpoint 同时提供 **LLM / STT / TTS / Embeddin
 
 ---
 
-## 3. 环境变量 / Docker（L3，命理服务地址）
+## 3. 环境变量 / Docker（L3）
 
-命理服务地址有两条设置路径，**L1 的 `mingbu_api_url` 优先级高于环境变量**。
+命理能力通过 AstrBot 的 MCP server 提供，不需要给命灵配置命理服务 URL。请在 AstrBot MCP 配置中启用命理 server，并确认 `cast_chart`、`search_knowledge`、`prepare_reading` 三个工具可用。命灵插件中的 MCP 服务名默认是「命理」，超时默认 30 秒。
 
-**方式 A：环境变量（适合原生部署）**
-```bash
-export MINGBU_API_URL=http://192.168.2.108:2963
-```
-
-**方式 B：docker-compose（推荐，容器间用服务名）**
-```yaml
-services:
-  astrbot:
-    # ... 其余不变
-    environment:
-      - MINGBU_API_URL=http://mingbu:2963   # 命理服务容器名:端口
-  mingbu:
-    image: your-mingbu-image:latest
-    expose:
-      - "2963"
-```
-
-> 容器网络下**不要**用 `localhost`（那指向 astrbot 容器自己），用 `http://<服务名>:2963` 或宿主机 `http://host.docker.internal:2963`。
+其它第三方 Provider（STT / TTS / Embedding / Rerank / LLM）的环境变量或凭证，请在 AstrBot 对应的模型配置中管理。
 
 ---
 
@@ -372,12 +348,12 @@ services:
 
 ## 6. 快速上线检查单
 
-- [ ] **L1**：把第 1.1 节 JSON 粘进插件原始配置，`mingbu_api_url` 改成真实地址。
-- [ ] **L3**（可选）：命理服务跨机/容器时，docker-compose 加 `MINGBU_API_URL`。
+- [ ] **L1**：把第 1.1 节 JSON 粘进插件原始配置，确认 `mingbu_mcp_server` 与 AstrBot 中的 MCP server 名称一致。
+- [ ] **L3**：在 AstrBot MCP 配置中启用命理服务，并确认 `cast_chart`、`search_knowledge`、`prepare_reading` 三个工具可用。
 - [ ] **L2**（按需）：要用 STT/TTS/Embedding/Rerank 就在 AstrBot 配好 Provider（详见第 2 节，推荐硅基流动一站配齐五类），并开 `stt_enabled`/`tts_enabled`/`embedding_enabled`/`rerank_enabled`；**STT/TTS 务必先确认宿主已装 ffmpeg**。
 - [ ] **重载插件**，日志出现 `[mingbu] 内核已就绪：灵犀` 即成功。
 - [ ] **L4**：私聊 Bot 跑一遍 `/设置命盘` + `/命理方法`，验证后台关注链路。
-- [ ] 命理服务可达性自检：`curl http://<mingbu>:2963/api/health`。
+- [ ] 在 AstrBot MCP 工具管理器或命灵管理面板中确认命理 MCP 工具已注册。
 
 ---
 

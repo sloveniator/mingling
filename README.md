@@ -28,8 +28,8 @@
 
 **自然语言功能**：状态查看、排盘、卜卦、塔罗、命盘档案、命理方法、心情、
 开解、健康、成长。用户无需记任何命令，直接说出需求即可；缺少出生信息等
-必要条件时，机器人会用自然语言追问。命盘/卦象由 `mingbu_api_url` 指向的
-命理计算服务提供，解读与健康/成长建议由 AstrBot 默认对话模型生成。
+必要条件时，机器人会用自然语言追问。命盘与卦象通过 AstrBot 配置的「命理」MCP
+服务计算，解读与健康/成长建议由 AstrBot 默认对话模型生成。
 
 **仍未恢复**：角色收集/切换、群聊观察、TTS/STT、暗盘洞察、梦境/预感、
 News/搜索、SocialGraph、TTS 音色库与旧管理面板业务。
@@ -324,21 +324,9 @@ git clone https://github.com/sloveniator/mingling.git
 
 在 AstrBot WebUI → 插件管理 → 点击「重载」。
 
-### 配置 Mingbu 服务地址（可选）
+### 配置命理 MCP 服务
 
-| 方式 | 示例 |
-|------|------|
-| 环境变量 | `MINGBU_API_URL=http://192.168.2.108:2963` |
-| 默认值 | `http://localhost:2963` |
-
-Docker Compose 中设置：
-
-```yaml
-services:
-  astrbot:
-    environment:
-      - MINGBU_API_URL=http://mingbu:2963
-```
+旧 Mingbu HTTP API 已废弃，服务端接口已删除，命灵不再读取旧服务 URL 或提供 HTTP 回退。命灵通过 AstrBot 的 MCP 工具管理器调用命理服务。请先在 AstrBot 中配置并启用命理 MCP server，确保提供 `cast_chart`、`search_knowledge` 和 `prepare_reading` 工具；插件配置中的 `mingbu_mcp_server` 默认值为「命理」，`mingbu_mcp_timeout` 默认 30 秒。
 
 ---
 
@@ -363,18 +351,7 @@ services:
 
 ### 环境变量（Docker / 命令行注入）
 
-绝大多数配置都在插件配置页填，只有命理服务地址额外支持环境变量注入，便于 Docker 部署：
-
-| 变量 | 含义 | 默认值 |
-|------|------|--------|
-| `MINGBU_API_URL` | Mingbu 命理计算服务地址 | `http://localhost:2963` |
-
-**优先级**：插件配置项 `mingbu_api_url` > 环境变量 `MINGBU_API_URL` > 内置默认值。
-插件配置页里填了地址，环境变量就会被覆盖。
-
-**生效时机**：该变量在 `constants.py` 于**模块导入时**求值，因此必须在 AstrBot 进程
-启动前设置；进程跑起来后再改 shell 变量不会生效，需重启。Docker 场景写进
-`environment` 或 `env_file` 即可。完整示例见仓库根目录的 `.env.example`。
+命理服务连接由 AstrBot MCP server 管理，不需要为命灵单独配置命理服务 URL 或环境变量。其它第三方 Provider（STT / TTS / Embedding / Rerank / LLM）的 API Key 首选在 AstrBot 主设置中配置。
 
 > 第三方 Provider（STT / TTS / Embedding / Rerank / LLM）的 API Key **首选在 AstrBot 主设置里配置**，
 > 不要写进本插件的环境变量。**STT 也完全走 AstrBot STT provider**：插件不持有任何 STT 凭据、
@@ -382,7 +359,7 @@ services:
 
 ### 增强功能说明（依赖与开关）
 
-这些开关**都不依赖命理 API（`mingbu_api_url`）**，也不依赖彼此。按依赖分为两类：
+这些开关不依赖命理 MCP，也不依赖彼此。按依赖分为两类：
 
 - **纯本地、开箱即用**：撤回感知、消息防抖、世界观适配——打开即生效，无需任何外部服务。
 - **依赖 AstrBot 的对应 Provider**（在 AstrBot 主设置里配置，不是本插件配置）：

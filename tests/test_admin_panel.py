@@ -58,8 +58,8 @@ class FakeCron:
 class FakePlugin:
     def __init__(self, cfg):
         self._cfg = cfg
-        self._raw_config = {"mingbu_api_url": "http://127.0.0.1:2963",
-                            "mingbu_interpret_api_key": "secret"}
+        self._raw_config = {"mingbu_mcp_server": "命理",
+                            "mingbu_mcp_timeout": 30}
         self.config = FakeConfig(dict(self._raw_config))
         self.context = type("Ctx", (), {"cron_manager": FakeCron()})()
         self._client = None
@@ -103,8 +103,8 @@ def test_config_get_only_returns_active_keys():
     api, _ = _api()
     data = _payload(asyncio.run(api._config_handler(StubRequest())))
     assert data["ok"] is True
-    assert data["config"]["mingbu_api_url"] == "http://127.0.0.1:2963"
-    assert "mingbu_interpret_api_key" not in data["config"]
+    assert data["config"]["mingbu_mcp_server"] == "命理"
+    assert "mingbu_api_url" not in data["config"]
     assert "enabled" in data["editable"]
 
 

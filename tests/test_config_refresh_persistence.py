@@ -72,7 +72,7 @@ def test_hot_reload_preserves_external_service_urls():
         "tts_model": "tts-test",
         "image_vision_api_base": "https://vision.example.com/v1",
         "image_vision_api_key": "sk-vision-secret",
-        "mingbu_interpret_base_url": "https://interpret.example.com/v1",
+        "mingbu_mcp_server": "测试命理",
     })
 
     # 热重载：重新实例化 Star（触发 __init__ → core.configure(静态 config)），
@@ -86,7 +86,7 @@ def test_hot_reload_preserves_external_service_urls():
     assert cfg.get("tts_model") == "tts-test"
     assert cfg.get("image_vision_api_base") == "https://vision.example.com/v1"
     assert cfg.get("image_vision_api_key") == "sk-vision-secret"
-    assert cfg.get("mingbu_interpret_base_url") == "https://interpret.example.com/v1"
+    assert cfg.get("mingbu_mcp_server") == "测试命理"
 
 
 def test_configure_alone_does_not_drop_overlay():
@@ -124,22 +124,22 @@ def test_partial_save_syncs_overlay_mirror():
     assert overlay.get("tts_model") == "cosyvoice-v1"
 
 
-def test_mingbu_api_url_in_kv_rebuilds_client_after_reload():
-    """KV 里的命理服务地址在热重载后应驱动客户端重建（请求地址不失效）。"""
+def test_mingbu_mcp_server_in_kv_rebuilds_client_after_reload():
+    """KV 里的命理 MCP 服务名在热重载后应驱动客户端重建（工具发现不失效）。"""
     _reset_core()
     store = {}
 
     star1 = _make_star(store)
     _init(star1)
-    _post(star1, {"mingbu_api_url": "http://192.168.9.9:2963"})
-    assert star1.core.api.base_url == "http://192.168.9.9:2963"
+    _post(star1, {"mingbu_mcp_server": "测试命理"})
+    assert star1.core.api.server_name == "测试命理"
 
     # 热重载
     star2 = _make_star(store)
     _init(star2)
 
-    assert star2.core._config.get("mingbu_api_url") == "http://192.168.9.9:2963"
-    assert star2.core.api.base_url == "http://192.168.9.9:2963"
+    assert star2.core._config.get("mingbu_mcp_server") == "测试命理"
+    assert star2.core.api.server_name == "测试命理"
 
 
 def test_save_writes_back_to_astrbot_static_config():

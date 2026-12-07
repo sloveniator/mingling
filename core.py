@@ -9,7 +9,7 @@ core.py -- 共享内核 + 基类（mingling v4 多 Star 拆分）
   - main.py             : MingbuPlugin（核心 Star：生命周期 + 全部 @filter handler）
   - stars/admin.py      : StarAdmin（后台管理面板 Web API，唯一保留的子 Star）
 
-所有 Star 共享同一个 MingbuCore 单例（避免重复初始化引擎 / HTTP 连接池）。
+所有 Star 共享同一个 MingbuCore 单例（避免重复初始化引擎）。
 每个 Star 通过 MingbuStar 基类获得引擎属性代理与共享助手方法，
 从而 dream/growth/proactive/social/memory_core 等引擎模块经
 `self.plugin.<attr>` 访问时仍能命中同一套实现。
@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Dict, Optional, Set
 from astrbot.api import logger
 from astrbot.api.star import Context, Star
 
-from .client import MingbuClient
+from .mcp_bridge import MingbuMcpClient, build_mcp_client
 
 if TYPE_CHECKING:
     # 引擎类仅用于类型标注：真实构造已下沉到 features.py 的能力注册表，
@@ -57,7 +57,6 @@ from .constants import KV_PROFILE as KV_PROFILE
 from .constants import KV_USERS as KV_USERS
 from .constants import LLM_TEXT_TIMEOUT as LLM_TEXT_TIMEOUT
 from .constants import MAX_CONTEXT_MSGS as MAX_CONTEXT_MSGS
-from .constants import MINGBU_API_URL
 from .constants import MINGBU_METHODS_ALL as MINGBU_METHODS_ALL
 from .constants import MINGPAN_METHODS as MINGPAN_METHODS
 from .constants import PLUGIN_NAME as PLUGIN_NAME
@@ -112,8 +111,8 @@ class MingbuCore:
         # 若只用 _config 单独承载，静态 config 会把 KV 覆盖层（外部服务 API 地址等）
         # 冲掉；这里单独缓存一份镜像，configure 时重新合并，保证刷新后不丢。
         self._runtime_overlay: dict = {}
-        # 不依赖 owner 的引擎（构造即可用）
-        self.api = MingbuClient(MINGBU_API_URL)
+        # 不依赖 owner 的引擎（构造即可用）。命理能力只走 AstrBot MCP。
+        self.api = MingbuMcpClient()
         self.tracker = EmotionalTracker()
         self.diviner = SilentDiviner(self.api)
         self.diviner.set_interpret_config(self._config)
@@ -135,6 +134,9 @@ class MingbuCore:
         self._known_uids: Optional[Set[str]] = None
         self._in_sys_llm = False  # 系统级 LLM 调用防递归（全局共享）
         self._owner: Optional[Star] = None
+        # AstrBot Star Context：MCP 工具管理器由此取得，ensure() 时注入。
+        self._context: Optional[Context] = None
+        self._client_signature: tuple = ()
         # 角色收集玩法
         self.character_pool = None
         self.character_collection = None
@@ -188,12 +190,28 @@ class MingbuCore:
         self._sync_api_client()
 
     def _sync_api_client(self):
-        """按当前配置同步命理后端客户端（地址变化则重建，并刷新暗盘 interpret 配置）。"""
-        cfg_url = (self._config.get("mingbu_api_url") or "").strip()
-        if cfg_url and getattr(self.api, "base_url", "") != cfg_url:
-            self.api = MingbuClient(cfg_url)
+        """按当前配置同步命理 MCP 客户端（服务名/超时/Context 变化才重建）。"""
+        cfg = self._config
+        signature = (
+            str(cfg.get("mingbu_mcp_server") or ""),
+            str(cfg.get("mingbu_mcp_timeout") or ""),
+            id(self._context),
+        )
+        if signature != self._client_signature:
+            self._client_signature = signature
+            self.api = build_mcp_client(
+                cfg,
+                self._context,
+                llm_caller=self._mcp_llm_caller,
+            )
             self.diviner = SilentDiviner(self.api)
-        self.diviner.set_interpret_config(self._config)
+        self.diviner.set_interpret_config(cfg)
+
+    async def _mcp_llm_caller(self, prompt: str, session_id: str = "mingling_interpret") -> str:
+        """MCP 解读框架的默认 LLM 成文通道（复用 AstrBot 默认模型）。"""
+        from .llm_default import ask_default
+
+        return await ask_default(self._context, prompt, session_id=session_id)
 
     def reload_flags(self):
         """按当前 _config 重建增强门控快照（FeatureFlags + gateway.flags 引用）。
@@ -226,7 +244,7 @@ class MingbuCore:
                     logger.info(f"[mingbu] 已加载运行时配置覆盖层({len(runtime)}项)")
         except Exception as e:
             logger.debug(f"[mingbu] 运行时配置加载失败(忽略): {e}")
-        # KV 覆盖层可能含 mingbu_api_url / mingbu_interpret_*，刷新到客户端与暗盘引擎
+        # KV 覆盖层可能含 mingbu_mcp_* / mingbu_interpret_*，刷新到客户端与暗盘引擎
         self._sync_api_client()
 
     async def ensure(self, owner: Star):
@@ -237,13 +255,15 @@ class MingbuCore:
 
         并发安全：用 asyncio.Lock 保护构建段（审查报告 P2）。AstrBot 并行
         初始化多个 Star 时，首个协程构建引擎，其余协程在锁外快速返回，
-        不会双建引擎或泄漏 KV/HTTP 连接池。
+        不会双建引擎或重复初始化 KV 状态。
         """
-        # 每次 initialize 都重新加载 KV 运行时覆盖层（幂等合并）。
+        # 每次 initialize 都刷新 AstrBot Context（MCP 工具管理器入口），
+        # 并重新加载 KV 运行时覆盖层（幂等合并）。
         # 这是修复「热重载后外部服务地址失效」的关键：热重载会重新实例化 Star、
         # 触发 configure 用静态 config 覆盖内存态，而 _ensured 守卫会让旧的
         # 加载逻辑直接 return、不再读 KV；把加载提到守卫之前，保证任何一次
         # initialize（含热重载）都能把 KV 里的外部服务地址等配置捞回来。
+        self._context = getattr(owner, "context", None)
         await self._load_runtime_config(owner)
         if self._ensured:
             return
@@ -352,11 +372,11 @@ class MingbuCore:
                 await self.self_evolution.stop()
         except Exception as e:
             logger.debug(f"[mingbu] 停止自我进化时忽略: {e}")
-        # 释放 HTTP 连接池
+        # 释放 MCP 客户端缓存
         try:
             await self.api.close()
         except Exception as e:
-            logger.debug(f"[mingbu] 关闭 Mingbu 客户端时忽略: {e}")
+            logger.debug(f"[mingbu] 关闭命理 MCP 客户端时忽略: {e}")
         logger.info("[mingbu] 神秘朋友已卸载")
 
 
@@ -387,7 +407,7 @@ class MingbuStar(
     本类刻意保持极薄——只做两件事：
 
     1. **绑定共享内核**。所有 Star 复用同一个 ``MingbuCore`` 单例，
-       避免重复初始化引擎与 HTTP 连接池。
+       避免重复初始化引擎。
     2. **属性代理**。``__getattr__`` 把引擎属性访问转发给内核，于是
        ``self.memory`` / ``self.persona`` / ``self.social`` 等在各 Star 与
        各 mixin 中都能直接使用。

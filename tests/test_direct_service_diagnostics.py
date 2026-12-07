@@ -158,7 +158,7 @@ def test_chat_raise_error_exposes_http_error(mock_req):
         _run(_direct_openai_chat("hi", "k", "https://x/v1", "m", raise_error=True))
 
 
-# ── 端点级：vision / merged / interpret 自定义模式连通性测试 ───────────────
+# ── 端点级：vision / merged 自定义模式连通性测试 ──────────────────────────
 
 def _make_mixin_with_config(config):
     from stars.apis.diagnostics import DiagnosticsApiMixin
@@ -233,53 +233,6 @@ def test_api_connectivity_merged_merges_chat(mock_chat, mock_api_req, mock_metho
 
 @patch("stars.apis.diagnostics.request_method", return_value="POST")
 @patch("stars.apis.diagnostics.request_json")
-@patch("stars.apis.diagnostics._direct_openai_chat")
-def test_api_connectivity_interpret_merges_chat(mock_chat, mock_api_req, mock_method):
-    mock_chat.return_value = "今日宜静思。"
-    # 命理 AI 解读的接口地址字段在配置里叫 base_url，但前端以 api_base 提交；
-    # 这里走 body 提供路径验证基本链路。
-    mock_api_req.return_value = {
-        "service": "interpret",
-        "api_key": "k",
-        "api_base": "https://api.siliconflow.cn/v1",
-        "model": "deepseek-ai/DeepSeek-V4-Flash",
-    }
-    mixin = _make_mixin_with_config({})
-    body = _run(mixin.api_connectivity())
-    assert body["ok"] is True
-    assert "静思" in body["response_preview"]
-
-
-@patch("stars.apis.diagnostics.request_method", return_value="POST")
-@patch("stars.apis.diagnostics.request_json")
-def test_api_connectivity_interpret_falls_back_to_mingbu_interpret_prefix(mock_api_req, mock_method):
-    # 不传 body、仅由配置回退：命理 AI 解读应解析 mingbu_interpret_* 前缀
-    # （含 base_url 字段），而非误读成 interpret_api_base。
-    mock_api_req.return_value = {
-        "service": "interpret",
-        # 故意不提供 api_key/api_base/model，走 cfg 回退
-    }
-    mixin = _make_mixin_with_config({
-        "mingbu_interpret_api_key": "cfg-key",
-        "mingbu_interpret_base_url": "https://cfg.sf/v1",
-        "mingbu_interpret_model": "deepseek-ai/DeepSeek-V4-Flash",
-    })
-
-    async def _call():
-        resp = await mixin.api_connectivity()
-        return resp.payload if isinstance(resp, StubResponse) else await resp.json()
-
-    # 缺 api_base 缺失检查会在调用前报“缺少配置”，这里验证它读到了正确前缀
-    # （不抛内部 AttributeError、且错误信息指向 mingbu_interpret_* 已被识别）
-    body = _run(_call())
-    # 因未真实连通，要么 ok=False 报缺配置/连通失败——但绝不能因前缀错配而 500；
-    # 关键断言：配置回退路径能识别服务（走到 live_request 或缺配置，而非 KeyError）。
-    assert body["service"] == "interpret"
-    assert "ok" in body
-
-
-@patch("stars.apis.diagnostics.request_method", return_value="POST")
-@patch("stars.apis.diagnostics.request_json")
 def test_api_connectivity_rejects_unknown_service(mock_api_req, mock_method):
     mock_api_req.return_value = {"service": "weather", "api_key": "k", "api_base": "x", "model": "m"}
     mixin = _make_mixin_with_config({})
@@ -293,18 +246,23 @@ def test_api_connectivity_rejects_unknown_service(mock_api_req, mock_method):
     assert "service" in str(body)
 
 
-# ── 命理后端连通性测试 /mingbu_test ─────────────────────────────────────
+# ── 命理 MCP 连通性测试 /mingbu_test ────────────────────────────────────
 
 @patch("stars.apis.diagnostics.request_method", return_value="POST")
-@patch("stars.apis.diagnostics._request_json")
-def test_api_mingbu_test_health_ok(mock_http, mock_method):
-    mock_http.return_value = {"status": "ok", "providerConfigured": {"deepseek": True}}
-
+def test_api_mingbu_test_probe_ok(mock_method):
     from stars.apis.diagnostics import DiagnosticsApiMixin
     mixin = DiagnosticsApiMixin()
     mixin.core = MagicMock()
     mixin._config = {}
-    mixin.api = SimpleNamespace(base_url="http://localhost:2963")
+
+    async def fake_probe():
+        return {
+            "ok": True, "server": "命理",
+            "tools": ["cast_chart", "search_knowledge", "prepare_reading"],
+            "missing": [],
+        }
+
+    mixin.api = SimpleNamespace(probe=fake_probe)
 
     async def _call():
         resp = await mixin.api_mingbu_test()
@@ -312,44 +270,25 @@ def test_api_mingbu_test_health_ok(mock_http, mock_method):
 
     body = _run(_call())
     assert body["ok"] is True
-    assert body["url"] == "http://localhost:2963"
-    assert body["providerConfigured"] == {"deepseek": True}
-    # 应请求 {url}/api/health
-    called_url = mock_http.call_args[0][2]
-    assert called_url == "http://localhost:2963/api/health"
+    assert body["service"] == "mingbu_mcp"
+    assert body["server"] == "命理"
+    assert len(body["tools"]) == 3
 
 
 @patch("stars.apis.diagnostics.request_method", return_value="POST")
-@patch("stars.apis.diagnostics._request_json")
-def test_api_mingbu_test_uses_config_url_over_env(mock_http, mock_method):
-    mock_http.return_value = {"status": "ok"}
-
-    from stars.apis.diagnostics import DiagnosticsApiMixin
-    mixin = DiagnosticsApiMixin()
-    mixin.core = MagicMock()
-    mixin._config = {"mingbu_api_url": "http://192.168.1.50:2963"}
-    mixin.api = SimpleNamespace(base_url="http://localhost:2963")
-
-    async def _call():
-        resp = await mixin.api_mingbu_test()
-        return resp.payload if isinstance(resp, StubResponse) else await resp.json()
-
-    body = _run(_call())
-    assert body["ok"] is True
-    assert body["url"] == "http://192.168.1.50:2963"
-    assert mock_http.call_args[0][2] == "http://192.168.1.50:2963/api/health"
-
-
-@patch("stars.apis.diagnostics.request_method", return_value="POST")
-@patch("stars.apis.diagnostics._request_json")
-def test_api_mingbu_test_connection_error(mock_http, mock_method):
-    mock_http.side_effect = ServiceHttpError("无法连接到 Mingbu 命理服务，请确认服务已启动")
-
+def test_api_mingbu_test_probe_missing_tool(mock_method):
     from stars.apis.diagnostics import DiagnosticsApiMixin
     mixin = DiagnosticsApiMixin()
     mixin.core = MagicMock()
     mixin._config = {}
-    mixin.api = SimpleNamespace(base_url="http://localhost:2963")
+
+    async def fake_probe():
+        return {
+            "ok": False, "server": "命理",
+            "tools": ["cast_chart"], "missing": ["search_knowledge", "prepare_reading"],
+        }
+
+    mixin.api = SimpleNamespace(probe=fake_probe)
 
     async def _call():
         resp = await mixin.api_mingbu_test()
@@ -357,4 +296,21 @@ def test_api_mingbu_test_connection_error(mock_http, mock_method):
 
     body = _run(_call())
     assert body["ok"] is False
-    assert "无法连接" in body["error"]
+    assert body["missing"] == ["search_knowledge", "prepare_reading"]
+
+
+@patch("stars.apis.diagnostics.request_method", return_value="POST")
+def test_api_mingbu_test_no_client(mock_method):
+    from stars.apis.diagnostics import DiagnosticsApiMixin
+    mixin = DiagnosticsApiMixin()
+    mixin.core = MagicMock()
+    mixin._config = {}
+    mixin.api = None
+
+    async def _call():
+        resp = await mixin.api_mingbu_test()
+        return resp.payload if isinstance(resp, StubResponse) else await resp.json()
+
+    body = _run(_call())
+    assert body["ok"] is False
+    assert "未初始化" in body["error"]

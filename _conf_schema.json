@@ -201,47 +201,25 @@
     "minimum": 50,
     "maximum": 5000
   },
-  "mingbu_api_url": {
+  "mingbu_mcp_server": {
     "type": "string",
-    "title": "Mingbu 服务地址",
-    "description": "Mingbu 命理计算服务地址。也可通过环境变量 MINGBU_API_URL 设置，配置项优先级更高。",
-    "default": "http://localhost:2963"
+    "title": "命理 MCP 服务名",
+    "description": "AstrBot mcp_server.json 中配置的 MCP server 名称。默认「命理」。",
+    "default": "命理"
   },
-  "client_archive_enabled": {
-    "type": "bool",
-    "title": "排盘后自动建档到命理后端",
-    "description": "开启后，用户排盘（八字/紫微/合参）保存出生信息时，会后台异步归档到 Mingbu 客户库（/api/clients/ensure），用于紫占客户管理与学习校准。非关键、非阻塞、失败静默。",
-    "default": true
+  "mingbu_mcp_timeout": {
+    "type": "int",
+    "title": "MCP 调用超时（秒）",
+    "description": "单次命理 MCP 工具调用的最长等待时间。",
+    "default": 30,
+    "minimum": 5,
+    "maximum": 300
   },
   "mingbu_interpret_enabled": {
     "type": "bool",
-    "title": "启用命理 AI 解读(interpret)",
-    "description": "开启后，暗盘可调用 Mingbu 的 /api/interpret 端点生成更丰富的 LLM 解读（消耗平台侧 LLM 额度）。关闭则沿用本地翻译表的轻量洞察。",
+    "title": "启用命理 MCP 解读框架",
+    "description": "开启后，暗盘通过命理 MCP 的 prepare_reading 生成解读框架，再交由 AstrBot 默认模型成文。关闭则沿用本地翻译表的轻量洞察。",
     "default": false
-  },
-  "mingbu_interpret_provider": {
-    "type": "string",
-    "title": "解读 Provider",
-    "description": "调用 /api/interpret 时使用的 LLM provider（deepseek/kimi/gemini/claude/openrouter/custom）。留空用平台默认。",
-    "default": ""
-  },
-  "mingbu_interpret_api_key": {
-    "type": "string",
-    "title": "解读 API Key",
-    "description": "对应 provider 的 API Key。留空则使用平台环境变量配置。",
-    "default": ""
-  },
-  "mingbu_interpret_base_url": {
-    "type": "string",
-    "title": "解读 Base URL",
-    "description": "对应 provider 的 API Base URL（custom provider 必填）。",
-    "default": ""
-  },
-  "mingbu_interpret_model": {
-    "type": "string",
-    "title": "解读模型",
-    "description": "对应 provider 的模型名。留空用平台默认模型。",
-    "default": ""
   },
   "persona_name": {
     "type": "string",

@@ -1,10 +1,9 @@
 # 参考插件分析报告（13 个 AstrBot 插件）
 
 > 任务：分析 13 个参考插件的优缺点，提取可取之处并融入「命灵」(astrbot_plugin_mingbu)。
-> 配套代码改动见 `ARCHITECTURE.md` 与本回合新增模块：
-> `disguise_guard.py` / `emotion_detect.py` / `background_watch.py` /
-> `self_evolution.py` / `client.py:interpret` / `memory_core.py:decay` /
-> `proactive.py`(防骚扰) / `stars/enhancements.py`(TTS 情绪路由)。
+> 本报告记录当时的实现与参考分析。命理 HTTP 客户端 `client.py` 已退役并删除；当前命理计算由 AstrBot MCP 提供，详见 `mcp_bridge.py`。
+> 其余模块仍按各自代码状态维护：`disguise_guard.py` / `emotion_detect.py` / `background_watch.py` /
+> `self_evolution.py` / `memory_core.py:decay` / `proactive.py`(防骚扰) / `stars/enhancements.py`(TTS 情绪路由)。
 
 ---
 

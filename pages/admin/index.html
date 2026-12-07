@@ -164,9 +164,10 @@
             </div>
 
             <div class="panel">
-              <div class="panel-head"><h2>命理计算服务</h2></div>
+              <div class="panel-head"><h2>命理计算服务（AstrBot MCP）</h2></div>
               <div class="form-grid">
-                <label class="wide">服务地址<input type="text" data-key="mingbu_api_url" data-type="string" placeholder="http://192.168.2.77:2963" /></label>
+                <label>MCP 服务名<input type="text" data-key="mingbu_mcp_server" data-type="string" placeholder="命理" /></label>
+                <label>调用超时（秒）<input type="number" min="5" max="300" data-key="mingbu_mcp_timeout" data-type="int" /></label>
               </div>
             </div>
 

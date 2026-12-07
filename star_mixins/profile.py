@@ -8,7 +8,6 @@ star_mixins/profile.py -- 用户档案与出生信息：读写、参数归一、
 ``core``，也就不产生循环依赖。
 """
 import json
-import uuid
 from datetime import date, timedelta
 from typing import Any, Optional
 
@@ -18,7 +17,6 @@ from astrbot.api.event import AstrMessageEvent
 from ..bj_time import now_bj
 from ..constants import BUGUA_METHODS, KV_PROFILE, MINGPAN_METHODS
 from ..formatters import _clock_to_shichen
-from ..util import spawn
 from ._host import MixinHost
 
 
@@ -133,60 +131,6 @@ class ProfileMixin(MixinHost):
         profile["name"] = profile.get("name") or (event.get_sender_name() or "")
         profile["birth"] = self._birth_params(year, month, day, birth_hour, gender)
         await self._save_profile(uid, profile)
-
-        # 排盘后自动建档到命理后端客户库（紫占客户管理/学习校准用）。
-        # 非关键、非阻塞：后台异步执行，失败仅 debug 记录，不影响排盘主流程。
-        cfg = getattr(self, "_config", {}) or {}
-        if cfg.get("client_archive_enabled", True):
-            spawn(
-                self._archive_client(
-                    uid, year, month, day, birth_hour, gender, profile.get("name", ""),
-                ),
-                name="archive_client",
-            )
-
-    async def _archive_client(self, uid, year, month, day, birth_hour, gender, name):
-        """把出生信息归档到后端 /api/clients/ensure（后台、非关键、失败静默）。
-
-        映射策略：每个 AstrBot 用户首次建档时生成一个稳定的**匿名 UUID**
-        （``uuid.uuid4()``）持久化到该用户 profile 的 ``client_uuid`` 字段，之后复用。
-        这与后端「浏览器 localStorage 生成的匿名 UUID」语义一致——匿名、稳定、按用户
-        隔离，且不从 sender_id 可逆推导，避免泄露原始用户标识。
-
-        注意：后端 /api/clients/ensure 的 ``birth.hour`` 是 **0–23 时钟小时**（与
-        /api/bazi 的 0–11 地支不同），故这里用原始 ``birth_hour``，而非
-        ``_birth_params`` 折算后的地支索引。
-        """
-        try:
-            _g = str(gender or "").strip().lower()
-            if _g in ("male", "男"):
-                gender_norm = "male"
-            elif _g in ("female", "女"):
-                gender_norm = "female"
-            else:
-                logger.debug(f"[mingbu] 客户建档跳过：性别取值不合法 {gender!r}")
-                return
-
-            profile = await self._get_profile(uid)
-            client_uuid = profile.get("client_uuid")
-            if not client_uuid:
-                client_uuid = str(uuid.uuid4())
-                profile["client_uuid"] = client_uuid
-                await self._save_profile(uid, profile)
-
-            payload = {
-                "birth": {
-                    "year": int(year),
-                    "month": int(month),
-                    "day": int(day),
-                    "hour": int(birth_hour),
-                    "gender": gender_norm,
-                },
-                "name": name or "",
-            }
-            await self.api.ensure_client(payload, user_id=client_uuid)
-        except Exception as e:
-            logger.debug(f"[mingbu] 客户建档失败(忽略): {e}")
 
     def _validate_birth(self, year, month, day, birth_hour, gender) -> tuple:
         """校验出生参数。返回 (ok: bool, error_msg: str)。"""

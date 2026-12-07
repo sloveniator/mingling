@@ -35,7 +35,14 @@ CONFIG_KEYS = tuple(
     f.name for f in fields(CompanionConfig)
     if f.name != "relation_memory_half_life_days"
 )
-EXTRA_KEYS = ("mingbu_api_url",)
+EXTRA_KEYS = (
+    "mingbu_mcp_server",
+    "mingbu_mcp_timeout",
+)
+EXTRA_DEFAULTS = {
+    "mingbu_mcp_server": "命理",
+    "mingbu_mcp_timeout": 30,
+}
 ALLOWED_KEYS = set(CONFIG_KEYS) | set(EXTRA_KEYS)
 
 
@@ -74,7 +81,8 @@ class AdminTimelineAPI:
     def _active_config(self) -> dict:
         data = {k: getattr(self._cfg, k) for k in CONFIG_KEYS}
         raw = getattr(self._plugin, "_raw_config", {}) or {}
-        data["mingbu_api_url"] = raw.get("mingbu_api_url", "")
+        for key in EXTRA_KEYS:
+            data[key] = raw.get(key, EXTRA_DEFAULTS[key])
         return data
 
     async def _request_json(self, request) -> dict:
@@ -188,7 +196,7 @@ class AdminTimelineAPI:
             loops = getattr(self._plugin, "_loops", None)
             if loops is not None:
                 loops._window_sec = self._cfg.open_loop_window_days * 86400
-            if "mingbu_api_url" in body:
+            if any(k.startswith("mingbu_") for k in body):
                 client = getattr(self._plugin, "_client", None)
                 if client is not None and hasattr(client, "close"):
                     await client.close()

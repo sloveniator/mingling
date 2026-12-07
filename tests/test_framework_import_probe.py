@@ -15,7 +15,7 @@ _SKIP_PREFIX = ("devtools.devserver", "devtools.split_counseling", "devtools.mig
 
 TOP_LEVEL = [
     "astrology", "background_watch", "bj_time", "bond", "character_collection",
-    "character_pool", "client", "constants", "conversation_inspector", "core",
+    "character_pool", "constants", "conversation_inspector", "core",
     "disguise_guard", "dream", "emotion_detect", "features", "formatters",
     "group_slang", "growth", "health", "http_client", "kv_cache", "kv_store",
     "main", "memory_core", "metrics", "news_search", "persona", "proactive",

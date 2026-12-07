@@ -18,7 +18,6 @@ constants.py -- 全插件共享常量
 KV_USERS`` 等既有写法（含现有测试）保持可用。
 """
 
-import os as _os
 import re as _re
 
 from .counseling import EMOTION_KEYWORDS
@@ -34,10 +33,8 @@ KV_CONTEXT = "mingbu.context"
 MAX_CONTEXT_MSGS = 5
 
 # ============================================================
-# 服务端 / 插件标识
+# 插件标识
 # ============================================================
-MINGBU_API_URL = _os.environ.get("MINGBU_API_URL", "http://localhost:2963")
-
 # 插件名（用于 AstrBot Plugin Pages 的 Web API 路由前缀，必须与目录名一致）
 PLUGIN_NAME = "mingling"
 

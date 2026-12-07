@@ -6,9 +6,7 @@ from typing import Any, Dict
 
 from astrbot.api import logger
 
-from ...constants import MINGBU_API_URL
 from ...http_client import ServiceHttpError
-from ...http_client import request_json as _request_json
 from ...provider_router import (
     TASK_NAMES,
     _direct_dashscope_rerank,
@@ -95,7 +93,7 @@ class DiagnosticsApiMixin(ApiHost):
             "initialized": bool(getattr(self.core, "_ensured", False)),
             "capabilities": capabilities,
             "dependencies": {
-                "mingbu_api_url": str(cfg.get("mingbu_api_url", "")),
+                "mingbu_mcp_server": str(cfg.get("mingbu_mcp_server", "命理") or "命理"),
                 "provider_router": bool(provider),
                 "memory": bool(getattr(self.core, "memory", None)),
                 "persona": bool(getattr(self.core, "persona", None)),
@@ -108,33 +106,35 @@ class DiagnosticsApiMixin(ApiHost):
             return error_response("连通性测试必须使用 POST")
         body = await request_json()
         service = str(body.get("service", "")).strip().lower()
-        if service not in {"provider", "tts", "stt", "embedding", "rerank", "vision", "merged", "interpret"}:
-            return error_response("service 必须是 provider/tts/stt/embedding/rerank/vision/merged/interpret")
+        if service not in {"provider", "tts", "stt", "embedding", "rerank", "vision", "merged"}:
+            return error_response("service 必须是 provider/tts/stt/embedding/rerank/vision/merged")
         started = time.perf_counter()
         if service == "provider":
             return await self._test_provider(started, body)
         return await self._test_direct_service(started, service, body)
 
-    @api_endpoint("命理后端连通性测试")
+    @api_endpoint("命理 MCP 连通性测试")
     async def api_mingbu_test(self):
         if request_method() != "POST":
-            return error_response("命理后端测试必须使用 POST")
+            return error_response("命理 MCP 测试必须使用 POST")
         started = time.perf_counter()
-        cfg = getattr(self, "_config", {}) or {}
-        # 优先面板已保存的配置地址；未配置则取运行中客户端的 base_url，最终回退环境变量默认。
-        url = str(cfg.get("mingbu_api_url", "") or getattr(self.api, "base_url", MINGBU_API_URL)).rstrip("/")
-        test_url = url + "/api/health"
+        api = getattr(self, "api", None)
+        probe = getattr(api, "probe", None)
+        if not callable(probe):
+            return json_response(_result(
+                "mingbu_mcp", started, ok=False, error="命理 MCP 客户端未初始化",
+            ))
         try:
-            data = await _request_json(None, "GET", test_url, timeout=10)
-            ok = isinstance(data, dict) or data is True
-            extra = {"url": url}
-            if isinstance(data, dict):
-                # 透传后端 health 的关键字段，供前端展示 provider 是否就绪。
-                extra["providerConfigured"] = data.get("providerConfigured")
-            return json_response(_result("mingbu", started, ok=bool(ok), **extra))
+            data = await probe()
+            return json_response(_result(
+                "mingbu_mcp", started, ok=bool(data.get("ok")),
+                server=data.get("server", ""),
+                tools=data.get("tools", []),
+                missing=data.get("missing", []),
+            ))
         except Exception as exc:
-            logger.warning("[mingbu] 命理后端连通性测试失败: %s", exc)
-            return json_response(_result("mingbu", started, ok=False, error=str(exc), url=url))
+            logger.warning("[mingbu] 命理 MCP 连通性测试失败: %s", exc)
+            return json_response(_result("mingbu_mcp", started, ok=False, error=str(exc)))
 
     async def _test_provider(self, started: float, body: dict):
         task = str(body.get("task_type", "general"))
@@ -255,16 +255,13 @@ class DiagnosticsApiMixin(ApiHost):
     async def _test_direct_service(self, started: float, service: str, body: dict):
         cfg = getattr(self, "_config", {}) or {}
         # service -> 真实配置键前缀（与 _conf_schema.json 对齐）。
-        # 注意：面板 data-svc 用短名（vision/merged/interpret），但配置键带前缀
-        #（image_vision_*/merged_forward_*/mingbu_interpret_*），且命理 AI 解读的
-        # 接口地址字段叫 base_url 而非 api_base。
+        # 面板 data-svc 用短名（vision/merged），配置键带前缀
+        #（image_vision_*/merged_forward_*）。
         KEY_PREFIX = {
             "tts": "tts", "stt": "stt", "embedding": "embedding", "rerank": "rerank",
-            "vision": "image_vision", "merged": "merged_forward", "interpret": "mingbu_interpret",
+            "vision": "image_vision", "merged": "merged_forward",
         }
-        BASE_FIELD = {
-            "interpret": "base_url",  # mingbu_interpret_base_url
-        }
+        BASE_FIELD = {}
         prefix = KEY_PREFIX.get(service, service)
         base_field = BASE_FIELD.get(service, "api_base")
         key = str(body.get("api_key") or cfg.get(f"{prefix}_api_key", "")).strip()

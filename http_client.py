@@ -221,54 +221,6 @@ async def request_json(
     return await _resilient(_core, url, breaker=breaker if breaker is not None else _DEFAULT_BREAKER)
 
 
-async def request_stream(
-    session: Optional[aiohttp.ClientSession],
-    url: str,
-    *,
-    payload: Any = None,
-    api_key: Optional[str] = None,
-    timeout: int = DEFAULT_TIMEOUT,
-) -> list:
-    """POST 并逐行读取 SSE 文本流，返回解码后的行列表（由调用方累积）。
-
-    用于 client.py 的 /api/interpret 流式解读端点。
-    """
-    async def _core():
-        own_session = session is None
-        s = aiohttp.ClientSession() if own_session else session
-        try:
-            async with s.post(
-                url, json=payload,
-                timeout=aiohttp.ClientTimeout(total=timeout),
-                headers=_headers(api_key),
-            ) as resp:
-                if not 200 <= resp.status < 300:
-                    text = await resp.text()
-                    raise ServiceHttpError(
-                        f"HTTP {resp.status}: {text[:300]}",
-                        status=resp.status,
-                        retryable=_is_retryable_status(resp.status),
-                    )
-                buf: list = []
-                while True:
-                    raw_line = await resp.content.readline()
-                    if not raw_line:
-                        break
-                    buf.append(raw_line.decode("utf-8", errors="ignore"))
-                return buf
-        except aiohttp.ClientConnectorError:
-            raise ServiceHttpError(_CONNECT_MSG, retryable=True)
-        except asyncio.TimeoutError:
-            raise ServiceHttpError(_TIMEOUT_MSG, retryable=True)
-        except aiohttp.ClientError as exc:
-            raise ServiceHttpError(f"请求失败: {exc}", retryable=True)
-        finally:
-            if own_session:
-                await s.close()
-
-    return await _resilient(_core, url)
-
-
 async def request_bytes(
     session: Optional[aiohttp.ClientSession],
     url: str,
@@ -315,5 +267,4 @@ __all__ = [
     "ServiceHttpError",
     "request_bytes",
     "request_json",
-    "request_stream",
 ]

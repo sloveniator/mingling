@@ -2,7 +2,7 @@
 
 见代码审查报告 P2：原 ensure 用 `if self._ensured: return` 做幂等，但无锁；若
 AstrBot 并行初始化多个 Star，ensure 在「检查通过→设置 _ensured=True」之间可能被
-重入，导致引擎双建（KV/HTTP 连接池泄漏）。现用 asyncio.Lock 包裹构建段
+重入，导致引擎双建（KV 状态与引擎实例重复初始化）。现用 asyncio.Lock 包裹构建段
 （双检锁），首个协程构建、其余快速返回。
 """
 import asyncio

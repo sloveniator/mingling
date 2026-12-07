@@ -2,8 +2,9 @@
 tests/test_silent_divination_interpret.py -- 命理 AI 解读（interpret）接线回归
 =========================================================================
 审查报告 [中]：mingbu_interpret_* 此前声明了却从未被调用，开启后静默无效。
-本次把 /api/interpret 真正接入暗盘 _compute：开启时用平台 LLM 生成更丰富洞察，
-经 strip_leak_terms 硬性屏蔽术语，本地翻译表洞察始终作为兜底。
+现通过命理 MCP 的 prepare_reading + AstrBot 默认模型接入暗盘 _compute：
+开启时用 LLM 生成更丰富洞察，经 strip_leak_terms 硬性屏蔽术语，
+本地翻译表洞察始终作为兜底。
 
 本文件用 Fake API 把这条路径单测钉死（沿用仓库既有的 asyncio.run 约定）：
   1. 开启 + LLM 返回零术语文本 → 直接采用 LLM 文本
@@ -59,13 +60,7 @@ class FakeApi:
 def _make_diviner(enabled: bool, interpret_text=None, interpret_raise=False):
     api = FakeApi(interpret_text=interpret_text, interpret_raise=interpret_raise)
     div = SilentDiviner(api)
-    div.set_interpret_config({
-        "mingbu_interpret_enabled": enabled,
-        "mingbu_interpret_provider": "deepseek",
-        "mingbu_interpret_api_key": "",
-        "mingbu_interpret_base_url": "",
-        "mingbu_interpret_model": "",
-    })
+    div.set_interpret_config({"mingbu_interpret_enabled": enabled})
     return div, api
 
 

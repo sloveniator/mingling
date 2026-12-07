@@ -24,7 +24,6 @@ from command_support import (
     build_growth_prompt,
     build_gua_prompt,
     build_health_prompt,
-    clock_to_shichen,
     format_birth,
     parse_birth,
 )
@@ -495,24 +494,18 @@ class MinglingPlugin(Star):
 
     def _get_client(self):
         if self._client is None:
-            from client import MingbuClient
+            from mcp_bridge import build_mcp_client
 
-            base = str(self._raw_config.get("mingbu_api_url") or "http://localhost:2963")
-            self._client = MingbuClient(base_url=base)
+            # 命理能力统一走 AstrBot 已配置的「命理」MCP server。
+            self._client = build_mcp_client(
+                self._raw_config,
+                self.context,
+                llm_caller=self._ask,
+            )
         return self._client
 
     async def _ask(self, prompt: str, *, session_id: str = "mingling_cmd") -> str:
         return await ask_default(self.context, prompt, session_id=session_id)
-
-    async def _birth_payload(self, birth: dict) -> dict:
-        return {
-            "year": int(birth.get("year", 0)),
-            "month": int(birth.get("month", 0)),
-            "day": int(birth.get("day", 0)),
-            "hour": clock_to_shichen(int(birth.get("hour", 0))),
-            "gender": birth.get("gender", "male"),
-            "name": birth.get("name", ""),
-        }
 
     async def cmd_paipan(self, event: AstrMessageEvent, question: str = ""):
         if not self._cfg.enabled or not is_private(event):
@@ -531,7 +524,7 @@ class MinglingPlugin(Star):
             return
         q = self._cmd_arg(event, question, "排盘")
         try:
-            data = await self._get_client().combined(await self._birth_payload(birth))
+            data = await self._get_client().combined(birth)
         except Exception as e:
             logger.warning(f"[mingling] 排盘后端不可用: {e}")
             yield event.plain_result(

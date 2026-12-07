@@ -8,17 +8,14 @@ tests/test_smoke.py -- 纯逻辑冒烟测试（不依赖真实 AstrBot 运行时
   - 人格序列化往返
   - 暗盘伪装：洞察文本零命理术语（产品命门）
   - 架构守卫：梦境模块不引用任何暗盘通道（"暗盘不进梦境"约束）
-  - 连接池复用：MingbuClient 复用同一 session、可关闭重建（P0）
 
 运行：.venv/Scripts/python -m pytest tests/ -q
 """
-import asyncio
 import inspect
 from datetime import datetime
 
 import dream  # 用于架构守卫检查
 from astrology import current_da_yun_liu_nian, extract_key_palaces
-from client import MingbuClient
 from counseling import EmotionalTracker
 from formatters import (
     _context_summary,
@@ -366,25 +363,6 @@ def test_dream_diviner_access_safe():
     for token in ["weave_insights", "_extract_insights",
                   "silent_divination", "SilentDiviner"]:
         assert token not in src, f"dream.py 不应直接引用暗盘模块函数：{token}"
-
-
-# ------------------------------------------------------------
-# P0：连接池复用
-# ------------------------------------------------------------
-
-def test_mingbu_client_session_reuse():
-    c = MingbuClient("http://localhost:1")  # 不真正发起请求
-
-    async def go():
-        s1 = await c._ensure_session()
-        s2 = await c._ensure_session()
-        assert s1 is s2, "session 应被复用而非反复创建"
-        await c.close()
-        assert c._session is None
-        s3 = await c._ensure_session()
-        assert s3 is not None and not s3.closed
-
-    asyncio.run(go())
 
 
 # ------------------------------------------------------------

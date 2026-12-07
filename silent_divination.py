@@ -105,27 +105,20 @@ class SilentDiviner:
     """
 
     def __init__(self, api_client=None):
-        """api_client 是 MingbuClient 实例（异步 HTTP 客户端）。"""
+        """api_client 是命理 MCP 客户端（MingbuMcpClient）。"""
         self.api = api_client
         self._cache: Dict[str, Dict] = {}  # uid -> {insights, ts}
         self._cache_ttl: float = 6 * 3600  # 6 小时
         # 命理 AI 解读（interpret）配置：由 core.configure / ensure 注入并随热更新刷新。
-        # 开启后用平台的 /api/interpret 生成更丰富的 LLM 解读（耗平台 LLM 额度），
-        # 关闭（默认）沿用本地翻译表的轻量洞察。详见 _conf_schema.json 的 mingbu_interpret_*。
+        # 开启后走命理 MCP 的 prepare_reading + AstrBot 默认模型成文（耗平台 LLM 额度），
+        # 关闭（默认）沿用本地翻译表的轻量洞察。
         self._interpret_config: dict = {}
 
     def set_interpret_config(self, cfg: Optional[dict]) -> None:
-        """从核心配置注入/刷新命理 AI 解读（interpret）相关键。
-
-        仅抽取本引擎关心的 5 个键，避免把整份配置长期持有在暗盘引擎里。
-        """
+        """从核心配置注入/刷新命理 AI 解读（interpret）开关。"""
         cfg = cfg or {}
         self._interpret_config = {
             "mingbu_interpret_enabled": bool(cfg.get("mingbu_interpret_enabled", False)),
-            "mingbu_interpret_provider": cfg.get("mingbu_interpret_provider", "") or "",
-            "mingbu_interpret_api_key": cfg.get("mingbu_interpret_api_key", "") or "",
-            "mingbu_interpret_base_url": cfg.get("mingbu_interpret_base_url", "") or "",
-            "mingbu_interpret_model": cfg.get("mingbu_interpret_model", "") or "",
         }
         # 命理咨询总闸（v4.8.114 接线 counseling_enabled）随热更新刷新
         self._config = {"counseling_enabled": bool(cfg.get("counseling_enabled", True))}
@@ -169,9 +162,9 @@ class SilentDiviner:
         """静默计算排盘洞察。
 
         默认走本地翻译表（`_extract_insights`，零命理术语、零外部 LLM 成本）。
-        当 `mingbu_interpret_enabled` 开启时，额外调用平台 `/api/interpret`
-        生成更丰富的 LLM 解读，并经 `strip_leak_terms` 硬性屏蔽命理术语——
-        命中术语过多（质量不达标）或任何异常都安全回退到本地洞察。
+        当 `mingbu_interpret_enabled` 开启时，额外通过命理 MCP 的
+        prepare_reading + AstrBot 默认模型生成更丰富的解读，并经
+        `strip_leak_terms` 硬性屏蔽命理术语——任何异常都安全回退到本地洞察。
 
         异常由 get_insights 统一捕获并降级为纯咨询模式。
         """
@@ -192,10 +185,6 @@ class SilentDiviner:
                     birth=birth,
                     question=_build_interpret_question(emotion_summary),
                     topic="free",
-                    provider=ic.get("mingbu_interpret_provider") or None,
-                    api_key=ic.get("mingbu_interpret_api_key") or None,
-                    base_url=ic.get("mingbu_interpret_base_url") or None,
-                    model=ic.get("mingbu_interpret_model") or None,
                 )
                 text = strip_leak_terms(text or "")
                 # 经硬屏蔽后已保证零命理术语；非空即采用（质量靠提示词约束）。
@@ -395,7 +384,7 @@ def weave_insights_into_prompt(insights: str) -> str:
 
 
 def _build_interpret_question(emotion_summary: str) -> str:
-    """构造交给 /api/interpret 的提示：产出零术语的朋友式洞察。"""
+    """构造交给命理 MCP 解读流程的提示：产出零术语的朋友式洞察。"""
     q = (
         "请用温柔、像好朋友聊天的口吻，给这个人一段关于其内在特质与当下状态的自然洞察。"
         "绝对不要出现命盘、八字、紫微、星座、卦象、五行、大运、流年、宫位、十神等任何命理专业术语，"

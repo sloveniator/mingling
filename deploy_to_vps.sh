@@ -16,10 +16,6 @@ BRANCH="main"                          # 当前活跃分支，v4.8.x 全部在 m
 ASTRBOT_CONTAINER="astrbot"          # Docker 模式（容器内插件目录默认 /AStrBot/data/plugins）
 DATA_PLUGINS=""                      # 原生模式：如 /opt/astrbot/data/plugins（与上面二选一，留空则走 Docker）
 
-# 命理服务地址（可选）。不填则用插件默认 http://localhost:2963。
-# 若命理服务在别的机器/容器，填这里，脚本会提示你在 compose 或 WebUI 配置 MINGBU_API_URL。
-MINGBU_API_URL=""
-
 echo "==> 开始部署命灵插件 (main 最新版) 分支: $BRANCH"
 if [ -n "$DATA_PLUGINS" ]; then
   echo "==> [原生] clone 到 $DATA_PLUGINS"
@@ -45,9 +41,4 @@ else
   docker restart "$ASTRBOT_CONTAINER"
 fi
 
-if [ -n "$MINGBU_API_URL" ]; then
-  echo "==> 请确认已配置 MINGBU_API_URL=$MINGBU_API_URL"
-  echo "    Docker: compose 的 environment 加  - MINGBU_API_URL=$MINGBU_API_URL  后 docker compose up -d"
-  echo "    原生/WebUI: 插件配置填 mingbu_api_url"
-fi
 echo "==> 完成。查看日志： docker logs -f $ASTRBOT_CONTAINER 2>&1 | grep -i mingbu"

@@ -16,7 +16,7 @@
 ## 代码结构（v4 多 Star 拆分）
 
 > 原 `main.py` 为 ~1180 行 god-file，已拆为「共享内核单例 + 1 核心 Star + 4 职责 Star」。
-> 所有 Star 共享同一个 `MingbuCore` 单例（避免重复初始化引擎 / HTTP 连接池）。
+> 所有 Star 共享同一个 `MingbuCore` 单例（避免重复初始化引擎）；命理计算由 `MingbuMcpClient` 通过 AstrBot MCP 工具管理器调用。
 
 | 文件 | 角色 | 关键内容 |
 |------|------|---------|
@@ -116,13 +116,13 @@ req.extra_user_content_parts =
 
 ---
 
-## 新增能力（2026-07-17 第二回合）：API 接入 + 后台关注 + 参考插件融合
+## 历史能力记录（2026-07-17）：命理计算与后台关注
 
-### 1. 命卜 API 接入与「后台关注」
-参考 `mingbu-main.zip`（Next.js 命理平台）的 API 契约，插件侧新增：
-- `client.py:interpret()` — 调用 `/api/interpret`（SSE 流）累积为完整解读文本；纯函数
-  `_accumulate_sse` 可单测。配置 `mingbu_interpret_enabled` / `_provider` / `_api_key` /
-  `_base_url` / `_model`（平台侧 LLM，与 AstrBot Provider 独立）。
+本节记录当时的 HTTP API 实现背景。旧 Mingbu HTTP API 已废弃且服务端接口已删除；当前命理排盘、知识检索与解读框架均通过 `mcp_bridge.py` 调用 AstrBot MCP server「命理」，不再使用本节描述的 HTTP 接口。
+
+### 1. 命卜计算与「后台关注」历史实现
+参考 `mingbu-main.zip`（Next.js 命理平台）的 API 契约，插件当时曾使用：
+- `client.py:interpret()` — 调用 `/api/interpret`（SSE 流）累积为完整解读文本；此实现已移除。
 - `background_watch.py:BackgroundWatcher` — **每月** cron（`background_watch_cron`，默认 `0 7 1 * *`）
   静默计算各用户当前大运/流年/**流月**（流月由流年干支按五虎遁纯 Python 推导，零依赖），
   蒸馏成**术语无关**的「后台留意」短句存入 KV（`mingbu.watch:{uid}`，TTL 7 天）。
